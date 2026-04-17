@@ -1,6 +1,6 @@
 import Foundation
 
-enum APIError: LocalizedError {
+nonisolated enum APIError: LocalizedError, Sendable {
     case invalidURL
     case invalidResponse
     case httpError(statusCode: Int)
@@ -11,7 +11,7 @@ enum APIError: LocalizedError {
     case rateLimited
     case serverError(String)
 
-    var errorDescription: String? {
+    nonisolated var errorDescription: String? {
         switch self {
         case .invalidURL:
             return "Invalid URL"

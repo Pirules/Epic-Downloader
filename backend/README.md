@@ -41,11 +41,13 @@ works when the backend is deployed with a public URL.
 
 ## Prerequisites
 
-| Tool       | Version | Install (macOS)                     |
-|------------|---------|-------------------------------------|
-| Python     | 3.11+   | `brew install python@3.12`          |
-| ffmpeg     | any     | `brew install ffmpeg`               |
-| pip        | latest  | comes with Python                   |
+
+| Tool   | Version | Install (macOS)            |
+| ------ | ------- | -------------------------- |
+| Python | 3.11+   | `brew install python@3.12` |
+| ffmpeg | any     | `brew install ffmpeg`      |
+| pip    | latest  | comes with Python          |
+
 
 Verify both are installed:
 
@@ -87,6 +89,7 @@ pip install -r requirements.txt
 ```
 
 This installs:
+
 - **FastAPI** -- the web framework
 - **uvicorn** -- the ASGI server that runs FastAPI
 - **yt-dlp** -- YouTube video/audio downloader
@@ -129,7 +132,7 @@ Expected response (takes 10-30 seconds):
 }
 ```
 
-You can also visit http://localhost:8000/docs in your browser for the
+You can also visit [http://localhost:8000/docs](http://localhost:8000/docs) in your browser for the
 interactive Swagger UI.
 
 ### 7. Connect the iOS app (local testing)
@@ -157,13 +160,14 @@ Railway is the easiest -- free tier available, auto-deploys from GitHub.
 4. Select your repo
 5. In the service settings, set **Root Directory** to `backend`
 6. Go to **Variables** tab and add:
-   ```
+  ```
    BASE_URL = https://your-app-name.up.railway.app
-   ```
+  ```
    (Railway shows you the URL after first deploy -- update this variable then)
 7. Railway auto-detects the `Dockerfile` and deploys
 
 After deploy, test it:
+
 ```bash
 curl -X POST https://your-app-name.up.railway.app/extract \
   -H "Content-Type: application/json" \
@@ -171,6 +175,7 @@ curl -X POST https://your-app-name.up.railway.app/extract \
 ```
 
 Then update `AppConfig.swift`:
+
 ```swift
 static let backendBaseURL = "https://your-app-name.up.railway.app"
 ```
@@ -182,9 +187,9 @@ static let backendBaseURL = "https://your-app-name.up.railway.app"
 3. Set **Root Directory** to `backend`
 4. Render detects the Dockerfile automatically
 5. Add environment variable:
-   ```
+  ```
    BASE_URL = https://your-app-name.onrender.com
-   ```
+  ```
 6. Deploy
 
 Note: Render's free tier spins down after inactivity. First request after idle
@@ -203,13 +208,15 @@ fly deploy
 
 ## Environment Variables Reference
 
-| Variable               | Default                    | Description                                        |
-|------------------------|----------------------------|----------------------------------------------------|
-| `BASE_URL`             | `http://localhost:8000`    | **Public** URL of this server (critical for prod)  |
-| `DOWNLOAD_DIR`         | `/tmp/epic-downloader`     | Temp directory for downloaded audio files           |
-| `MAX_DURATION_SECONDS` | `600`                      | Reject videos longer than this (default 10 min)     |
-| `CLEANUP_AGE_SECONDS`  | `900`                      | Auto-delete files older than this (default 15 min)  |
-| `PORT`                 | `8000`                     | Server port                                         |
+
+| Variable               | Default                 | Description                                        |
+| ---------------------- | ----------------------- | -------------------------------------------------- |
+| `BASE_URL`             | `http://localhost:8000` | **Public** URL of this server (critical for prod)  |
+| `DOWNLOAD_DIR`         | `/tmp/epic-downloader`  | Temp directory for downloaded audio files          |
+| `MAX_DURATION_SECONDS` | `600`                   | Reject videos longer than this (default 10 min)    |
+| `CLEANUP_AGE_SECONDS`  | `900`                   | Auto-delete files older than this (default 15 min) |
+| `PORT`                 | `8000`                  | Server port                                        |
+
 
 ---
 
@@ -220,6 +227,7 @@ fly deploy
 Search YouTube for a song and extract audio as MP3.
 
 **Request body:**
+
 ```json
 {
   "title": "Bohemian Rhapsody",
@@ -228,6 +236,7 @@ Search YouTube for a song and extract audio as MP3.
 ```
 
 **Response (200):**
+
 ```json
 {
   "audio_url": "https://your-server.com/files/a1b2c3d4e5f6.mp3",
@@ -237,6 +246,7 @@ Search YouTube for a song and extract audio as MP3.
 ```
 
 **Errors:**
+
 - `502` -- yt-dlp failed (video not found, geo-blocked, etc.)
 - `500` -- downloaded file not found on disk
 
@@ -272,6 +282,7 @@ brew install ffmpeg
 ```
 
 Or on Linux:
+
 ```bash
 apt-get install ffmpeg
 ```
@@ -280,7 +291,7 @@ apt-get install ffmpeg
 
 - The YouTube search might not match. Try a more popular song.
 - Some videos are region-locked. Add `"geo_bypass": True` to `ydl_opts` if
-  needed.
+needed.
 - yt-dlp may need updating: `pip install -U yt-dlp`
 
 ### Replicate can't fetch the audio URL
@@ -292,6 +303,7 @@ MP3. Deploy the backend first, then use that URL.
 ### "HTTP 429" or rate limiting from YouTube
 
 YouTube may throttle aggressive requests. Solutions:
+
 - Add delays between requests
 - Use cookies from a logged-in browser session (advanced):
   ```python
@@ -328,6 +340,7 @@ pip install -r requirements.txt
 Press `Ctrl+C` in the terminal where uvicorn is running.
 
 To deactivate the virtual environment:
+
 ```bash
 deactivate
 ```
@@ -343,3 +356,4 @@ backend/
   Dockerfile           -- For containerized deployment
   README.md            -- This file
 ```
+

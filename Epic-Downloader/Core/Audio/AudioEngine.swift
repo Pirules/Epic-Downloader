@@ -16,7 +16,7 @@ class AudioEngine {
     private(set) var semitoneOffset: Int = 0
 
     private var audioFile: AVAudioFile?
-    private var displayLink: CADisplayLink?
+    private var progressTimer: Timer?
     private var isEngineSetup = false
 
     private init() {
@@ -42,6 +42,7 @@ class AudioEngine {
     }
 
     private func configureAudioSession() {
+        #if os(iOS)
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default)
@@ -49,6 +50,7 @@ class AudioEngine {
         } catch {
             print("Audio session configuration failed: \(error)")
         }
+        #endif
     }
 
     // MARK: - Playback
@@ -80,7 +82,7 @@ class AudioEngine {
         }
 
         playerNode.scheduleFile(file, at: nil) { [weak self] in
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 self?.handlePlaybackFinished()
             }
         }
@@ -141,17 +143,14 @@ class AudioEngine {
 
     private func startProgressTimer() {
         stopProgressTimer()
-        let link = CADisplayLink(target: DisplayLinkProxy(block: { [weak self] in
+        progressTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             self?.updateProgress()
-        }), selector: #selector(DisplayLinkProxy.tick))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30)
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        }
     }
 
     private func stopProgressTimer() {
-        displayLink?.invalidate()
-        displayLink = nil
+        progressTimer?.invalidate()
+        progressTimer = nil
     }
 
     private func updateProgress() {
@@ -176,10 +175,4 @@ class AudioEngine {
         guard duration > 0 else { return 0 }
         return min(currentTime / duration, 1.0)
     }
-}
-
-private class DisplayLinkProxy {
-    let block: () -> Void
-    init(block: @escaping () -> Void) { self.block = block }
-    @objc func tick() { block() }
 }

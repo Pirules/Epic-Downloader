@@ -1,22 +1,26 @@
 import Foundation
 
+nonisolated struct ExtractAudioResponse: Decodable, Sendable {
+    let audioURL: String
+    let title: String?
+    let duration: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case audioURL = "audio_url"
+        case title
+        case duration
+    }
+}
+
 actor BackendService {
     static let shared = BackendService()
 
     private let session = URLSession.shared
     private let decoder = JSONDecoder()
 
-    /// Sends a song title + artist to the backend, which uses yt-dlp
-    /// to find the matching YouTube video and extract audio.
-    /// Returns a temporary URL pointing to the extracted audio file.
     func extractAudio(title: String, artist: String) async throws -> URL {
-        guard var components = URLComponents(string: AppConfig.backendBaseURL + "/extract") else {
-            throw APIError.invalidURL
-        }
-
-        _ = components // URL is built from base
-
-        let url = URL(string: AppConfig.backendBaseURL + "/extract")!
+        let baseURL = AppConfig.backendBaseURL
+        let url = URL(string: baseURL + "/extract")!
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -46,19 +50,5 @@ actor BackendService {
         }
 
         return audioURL
-    }
-}
-
-// MARK: - Response Models
-
-struct ExtractAudioResponse: Decodable {
-    let audioURL: String
-    let title: String?
-    let duration: Double?
-
-    enum CodingKeys: String, CodingKey {
-        case audioURL = "audio_url"
-        case title
-        case duration
     }
 }

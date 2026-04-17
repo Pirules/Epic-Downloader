@@ -17,7 +17,6 @@ struct SearchBarView: View {
                 .font(.theme.body())
                 .foregroundStyle(Color.theme.primaryText)
                 .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
                 .focused($isFocused)
                 .onSubmit(onCommit)
 

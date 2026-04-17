@@ -1,6 +1,6 @@
 import Foundation
 
-struct SpotifyTrack: Identifiable, Hashable {
+nonisolated struct SpotifyTrack: Identifiable, Hashable, Sendable {
     let id: String
     let name: String
     let artistName: String
@@ -28,15 +28,15 @@ struct SpotifyTrack: Identifiable, Hashable {
 
 // MARK: - Spotify API Response Models
 
-struct SpotifySearchResponse: Decodable {
+nonisolated struct SpotifySearchResponse: Decodable, Sendable {
     let tracks: SpotifyTracksContainer?
 }
 
-struct SpotifyTracksContainer: Decodable {
+nonisolated struct SpotifyTracksContainer: Decodable, Sendable {
     let items: [SpotifyTrackDTO]
 }
 
-struct SpotifyTrackDTO: Decodable {
+nonisolated struct SpotifyTrackDTO: Decodable, Sendable {
     let id: String
     let name: String
     let artists: [SpotifyArtistDTO]
@@ -66,16 +66,16 @@ struct SpotifyTrackDTO: Decodable {
     }
 }
 
-struct SpotifyArtistDTO: Decodable {
+nonisolated struct SpotifyArtistDTO: Decodable, Sendable {
     let name: String
 }
 
-struct SpotifyAlbumDTO: Decodable {
+nonisolated struct SpotifyAlbumDTO: Decodable, Sendable {
     let name: String
     let images: [SpotifyImageDTO]
 }
 
-struct SpotifyImageDTO: Decodable {
+nonisolated struct SpotifyImageDTO: Decodable, Sendable {
     let url: String
     let width: Int?
     let height: Int?
@@ -83,7 +83,7 @@ struct SpotifyImageDTO: Decodable {
 
 // MARK: - Auth Response
 
-struct SpotifyTokenResponse: Decodable {
+nonisolated struct SpotifyTokenResponse: Decodable, Sendable {
     let accessToken: String
     let tokenType: String
     let expiresIn: Int

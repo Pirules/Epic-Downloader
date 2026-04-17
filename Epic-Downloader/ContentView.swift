@@ -4,7 +4,6 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .search
     @State private var player = PlayerViewModel.shared
 
-    /Users/luisangelalbaalfaro/Desktop/XCODE TEST/Epic-Downloader/Epic-Downloader/UI/Components/SearchBarView.swift:20:47 Cannot infer contextual base in reference to member 'never'
     var body: some View {
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {

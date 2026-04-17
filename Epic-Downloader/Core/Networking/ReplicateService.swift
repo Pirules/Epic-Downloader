@@ -1,5 +1,44 @@
 import Foundation
 
+nonisolated struct ReplicatePrediction: Decodable, Sendable {
+    let id: String
+    let status: String
+    let output: ReplicateOutput?
+    let error: String?
+}
+
+nonisolated struct ReplicateOutput: Decodable, Sendable {
+    let vocals: String?
+    let noVocals: String?
+    let drums: String?
+    let bass: String?
+    let other: String?
+
+    enum CodingKeys: String, CodingKey {
+        case vocals
+        case noVocals = "no_vocals"
+        case drums
+        case bass
+        case other
+    }
+
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.container(keyedBy: CodingKeys.self) {
+            vocals = try container.decodeIfPresent(String.self, forKey: .vocals)
+            noVocals = try container.decodeIfPresent(String.self, forKey: .noVocals)
+            drums = try container.decodeIfPresent(String.self, forKey: .drums)
+            bass = try container.decodeIfPresent(String.self, forKey: .bass)
+            other = try container.decodeIfPresent(String.self, forKey: .other)
+        } else {
+            vocals = nil
+            noVocals = nil
+            drums = nil
+            bass = nil
+            other = nil
+        }
+    }
+}
+
 actor ReplicateService {
     static let shared = ReplicateService()
 
@@ -7,15 +46,14 @@ actor ReplicateService {
     private let decoder = JSONDecoder()
     private let baseURL = "https://api.replicate.com/v1"
 
-    /// Sends audio to Replicate's Demucs model for vocal removal.
-    /// Returns a URL to the backing track (no vocals) stem.
     func removeVocals(audioURL: URL) async throws -> URL {
+        let token = AppConfig.replicateAPIToken
         let predictionURL = URL(string: "\(baseURL)/predictions")!
 
         var request = URLRequest(url: predictionURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(AppConfig.replicateAPIToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 300
 
         let body: [String: Any] = [
@@ -37,21 +75,18 @@ actor ReplicateService {
 
         let prediction = try decoder.decode(ReplicatePrediction.self, from: data)
 
-        return try await pollForResult(predictionId: prediction.id)
+        return try await pollForResult(predictionId: prediction.id, token: token)
     }
 
-    // MARK: - Polling
-
-    private func pollForResult(predictionId: String) async throws -> URL {
+    private func pollForResult(predictionId: String, token: String) async throws -> URL {
         let pollURL = URL(string: "\(baseURL)/predictions/\(predictionId)")!
         let maxAttempts = 120
-        let pollInterval: UInt64 = 3_000_000_000 // 3 seconds
 
         for _ in 0..<maxAttempts {
-            try await Task.sleep(nanoseconds: pollInterval)
+            try await Task.sleep(for: .seconds(3))
 
             var request = URLRequest(url: pollURL)
-            request.setValue("Bearer \(AppConfig.replicateAPIToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
             let (data, _) = try await session.data(for: request)
             let prediction = try decoder.decode(ReplicatePrediction.self, from: data)
@@ -74,48 +109,5 @@ actor ReplicateService {
         }
 
         throw APIError.serverError("Vocal removal timed out after \(maxAttempts * 3) seconds")
-    }
-}
-
-// MARK: - Response Models
-
-struct ReplicatePrediction: Decodable {
-    let id: String
-    let status: String
-    let output: ReplicateOutput?
-    let error: String?
-}
-
-struct ReplicateOutput: Decodable {
-    let vocals: String?
-    let noVocals: String?
-    let drums: String?
-    let bass: String?
-    let other: String?
-
-    enum CodingKeys: String, CodingKey {
-        case vocals
-        case noVocals = "no_vocals"
-        case drums
-        case bass
-        case other
-    }
-
-    init(from decoder: Decoder) throws {
-        // Demucs output can vary by model version.
-        // Try dictionary format first, then handle other formats.
-        if let container = try? decoder.container(keyedBy: CodingKeys.self) {
-            vocals = try container.decodeIfPresent(String.self, forKey: .vocals)
-            noVocals = try container.decodeIfPresent(String.self, forKey: .noVocals)
-            drums = try container.decodeIfPresent(String.self, forKey: .drums)
-            bass = try container.decodeIfPresent(String.self, forKey: .bass)
-            other = try container.decodeIfPresent(String.self, forKey: .other)
-        } else {
-            vocals = nil
-            noVocals = nil
-            drums = nil
-            bass = nil
-            other = nil
-        }
     }
 }
