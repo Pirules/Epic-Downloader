@@ -1,11 +1,5 @@
-//
-//  Epic_DownloaderApp.swift
-//  Epic-Downloader
-//
-//  Created by Luis Angel Alba Alfaro on 16/04/26.
-//
-
 import SwiftUI
+import SwiftData
 
 @main
 struct Epic_DownloaderApp: App {
@@ -13,5 +7,6 @@ struct Epic_DownloaderApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(for: BackingTrack.self)
     }
 }

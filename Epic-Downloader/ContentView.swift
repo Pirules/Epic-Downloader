@@ -1,22 +1,43 @@
-//
-//  ContentView.swift
-//  Epic-Downloader
-//
-//  Created by Luis Angel Alba Alfaro on 16/04/26.
-//
-
 import SwiftUI
 
 struct ContentView: View {
+    @State private var selectedTab: AppTab = .search
+    @State private var player = PlayerViewModel.shared
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        ZStack(alignment: .bottom) {
+            TabView(selection: $selectedTab) {
+                NavigationStack {
+                    SearchView()
+                }
+                .tag(AppTab.search)
+                .tabItem {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+
+                NavigationStack {
+                    LibraryView()
+                }
+                .tag(AppTab.library)
+                .tabItem {
+                    Label("Library", systemImage: "music.note.house")
+                }
+            }
+            .tint(Color.theme.accent)
+
+            VStack(spacing: 0) {
+                Spacer()
+                MiniPlayerView()
+                    .padding(.bottom, 49)
+            }
+            .ignoresSafeArea(.keyboard)
         }
-        .padding()
     }
+}
+
+enum AppTab: Hashable {
+    case search
+    case library
 }
 
 #Preview {

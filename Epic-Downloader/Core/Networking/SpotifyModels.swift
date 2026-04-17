@@ -1,0 +1,96 @@
+import Foundation
+
+struct SpotifyTrack: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let artistName: String
+    let albumName: String
+    let albumArtURL: URL?
+    let previewURL: URL?
+    let durationMs: Int
+    let spotifyURI: String
+
+    var durationFormatted: String {
+        let totalSeconds = durationMs / 1000
+        let minutes = totalSeconds / 60
+        let seconds = totalSeconds % 60
+        return String(format: "%d:%02d", minutes, seconds)
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+
+    static func == (lhs: SpotifyTrack, rhs: SpotifyTrack) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+// MARK: - Spotify API Response Models
+
+struct SpotifySearchResponse: Decodable {
+    let tracks: SpotifyTracksContainer?
+}
+
+struct SpotifyTracksContainer: Decodable {
+    let items: [SpotifyTrackDTO]
+}
+
+struct SpotifyTrackDTO: Decodable {
+    let id: String
+    let name: String
+    let artists: [SpotifyArtistDTO]
+    let album: SpotifyAlbumDTO
+    let previewUrl: String?
+    let durationMs: Int
+    let uri: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, artists, album, uri
+        case previewUrl = "preview_url"
+        case durationMs = "duration_ms"
+    }
+
+    func toDomain() -> SpotifyTrack {
+        let largestImage = album.images.max(by: { $0.width ?? 0 < $1.width ?? 0 })
+        return SpotifyTrack(
+            id: id,
+            name: name,
+            artistName: artists.map(\.name).joined(separator: ", "),
+            albumName: album.name,
+            albumArtURL: largestImage.flatMap { URL(string: $0.url) },
+            previewURL: previewUrl.flatMap { URL(string: $0) },
+            durationMs: durationMs,
+            spotifyURI: uri
+        )
+    }
+}
+
+struct SpotifyArtistDTO: Decodable {
+    let name: String
+}
+
+struct SpotifyAlbumDTO: Decodable {
+    let name: String
+    let images: [SpotifyImageDTO]
+}
+
+struct SpotifyImageDTO: Decodable {
+    let url: String
+    let width: Int?
+    let height: Int?
+}
+
+// MARK: - Auth Response
+
+struct SpotifyTokenResponse: Decodable {
+    let accessToken: String
+    let tokenType: String
+    let expiresIn: Int
+
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case tokenType = "token_type"
+        case expiresIn = "expires_in"
+    }
+}
