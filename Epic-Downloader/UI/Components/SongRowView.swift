@@ -5,12 +5,12 @@ struct SongRowView: View {
     let artist: String
     let albumArtURL: URL?
     let duration: String
-    var namespace: Namespace.ID?
+    var namespace: Namespace.ID? = nil
     var trackId: String = ""
 
     var body: some View {
         HStack(spacing: 14) {
-            albumArt
+            AlbumArtView(url: albumArtURL, size: 52, cornerRadius: 10)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
@@ -34,15 +34,5 @@ struct SongRowView: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 4)
         .contentShape(Rectangle())
-    }
-
-    @ViewBuilder
-    private var albumArt: some View {
-        if let ns = namespace {
-            AlbumArtView(url: albumArtURL, size: 52, cornerRadius: 10)
-                .matchedGeometryEffect(id: "albumArt_\(trackId)", in: ns)
-        } else {
-            AlbumArtView(url: albumArtURL, size: 52, cornerRadius: 10)
-        }
     }
 }

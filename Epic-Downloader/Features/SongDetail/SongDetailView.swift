@@ -2,14 +2,13 @@ import SwiftUI
 
 struct SongDetailView: View {
     let track: SpotifyTrack
-    var namespace: Namespace.ID
 
     @State private var viewModel: SongDetailViewModel
     @State private var hasAppeared = false
+    @State private var artVisible = false
 
-    init(track: SpotifyTrack, namespace: Namespace.ID) {
+    init(track: SpotifyTrack, namespace: Namespace.ID? = nil) {
         self.track = track
-        self.namespace = namespace
         self._viewModel = State(initialValue: SongDetailViewModel(track: track))
     }
 
@@ -37,12 +36,14 @@ struct SongDetailView: View {
         .onAppear {
             if !hasAppeared {
                 hasAppeared = true
-                PlayerViewModel.shared.setNowPlaying(
-                    title: track.name,
-                    artist: track.artistName,
-                    albumArtURL: track.albumArtURL
-                )
-                Task { await viewModel.playPreview() }
+                if track.previewURL != nil {
+                    PlayerViewModel.shared.setNowPlaying(
+                        title: track.name,
+                        artist: track.artistName,
+                        albumArtURL: track.albumArtURL
+                    )
+                    Task { await viewModel.playPreview() }
+                }
             }
         }
         .onDisappear {
@@ -58,8 +59,11 @@ struct SongDetailView: View {
             size: 280,
             cornerRadius: 20
         )
-        .matchedGeometryEffect(id: "albumArt_\(track.id)", in: namespace)
         .shadow(color: Color.black.opacity(0.15), radius: 24, y: 12)
+        .scaleEffect(artVisible ? 1 : 0.6)
+        .opacity(artVisible ? 1 : 0)
+        .animation(.spring(response: 0.45, dampingFraction: 0.75), value: artVisible)
+        .onAppear { artVisible = true }
         .padding(.top, 8)
     }
 
@@ -117,13 +121,13 @@ struct SongDetailView: View {
                         viewModel.togglePlayback()
                     } else if viewModel.duration > 0 {
                         viewModel.togglePlayback()
-                    } else {
+                    } else if track.previewURL != nil {
                         Task { await viewModel.playPreview() }
                     }
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(Color.theme.accent)
+                            .fill(track.previewURL == nil ? Color.theme.accent.opacity(0.3) : Color.theme.accent)
                             .frame(width: 60, height: 60)
                             .shadow(color: Color.theme.accent.opacity(0.3), radius: 12, y: 4)
 
@@ -138,7 +142,7 @@ struct SongDetailView: View {
                         }
                     }
                 }
-                .disabled(viewModel.isLoadingPreview)
+                .disabled(viewModel.isLoadingPreview || track.previewURL == nil)
                 .sensoryFeedback(.impact(weight: .light), trigger: viewModel.isPlaying)
 
                 Spacer()
@@ -211,7 +215,7 @@ struct SongDetailView: View {
             Task { await viewModel.requestBackingTrack() }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "waveform.and.arrow.down")
+                Image(systemName: "arrow.down.circle")
                     .font(.system(size: 18))
                 Text("Get Backing Track")
                     .font(.theme.headline())

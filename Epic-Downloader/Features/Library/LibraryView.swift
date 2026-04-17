@@ -4,6 +4,7 @@ import SwiftData
 struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var viewModel = LibraryViewModel()
+    @State private var player = PlayerViewModel.shared
     @State private var trackToDelete: BackingTrack?
 
     private let columns = [
@@ -138,7 +139,24 @@ struct LibraryView: View {
     }
 
     private func playTrack(_ track: BackingTrack) {
+        print("[LibraryView] ===== PLAY BUTTON PRESSED =====")
+        print("[LibraryView] Track: \(track.title) by \(track.artistName)")
+        
         let url = viewModel.fileURL(for: track)
-        try? AudioEngine.shared.playFile(at: url)
+        print("[LibraryView] Attempting to play track at: \(url.path)")
+        print("[LibraryView] File exists: \(FileManager.default.fileExists(atPath: url.path))")
+        
+        do {
+            try AudioEngine.shared.playFile(at: url)
+            print("[LibraryView] Successfully started playback")
+            player.setNowPlaying(
+                title: track.title,
+                artist: track.artistName,
+                albumArtURL: track.albumArtURL
+            )
+        } catch {
+            print("[LibraryView] Failed to play track: \(error.localizedDescription)")
+            print("[LibraryView] Error details: \(error)")
+        }
     }
 }

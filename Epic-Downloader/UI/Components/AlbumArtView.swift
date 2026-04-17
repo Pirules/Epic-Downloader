@@ -12,6 +12,8 @@ struct AlbumArtView: View {
                 image
                     .resizable()
                     .aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipped()
             case .failure:
                 placeholder
             case .empty:

@@ -6,9 +6,9 @@ import Observation
 class AudioEngine {
     static let shared = AudioEngine()
 
-    private let engine = AVAudioEngine()
-    private let playerNode = AVAudioPlayerNode()
-    private let timePitch = AVAudioUnitTimePitch()
+    private var engine = AVAudioEngine()
+    private var playerNode = AVAudioPlayerNode()
+    private var timePitch = AVAudioUnitTimePitch()
 
     private(set) var isPlaying = false
     private(set) var currentTime: TimeInterval = 0
@@ -17,29 +17,12 @@ class AudioEngine {
 
     private var audioFile: AVAudioFile?
     private var progressTimer: Timer?
-    private var isEngineSetup = false
 
     private init() {
-        setupEngine()
-    }
-
-    // MARK: - Engine Setup
-
-    private func setupEngine() {
-        guard !isEngineSetup else { return }
-
-        engine.attach(playerNode)
-        engine.attach(timePitch)
-
-        timePitch.pitch = 0
-        timePitch.rate = 1.0
-
-        engine.connect(playerNode, to: timePitch, format: nil)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: nil)
-
         configureAudioSession()
-        isEngineSetup = true
     }
+
+    // MARK: - Audio Session
 
     private func configureAudioSession() {
         #if os(iOS)
@@ -48,9 +31,29 @@ class AudioEngine {
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
         } catch {
-            print("Audio session configuration failed: \(error)")
+            print("[AudioEngine] Session config failed: \(error)")
         }
         #endif
+    }
+
+    private func setupAndStartEngine(format: AVAudioFormat) throws {
+        engine.stop()
+        engine.reset()
+
+        engine = AVAudioEngine()
+        playerNode = AVAudioPlayerNode()
+        timePitch = AVAudioUnitTimePitch()
+
+        timePitch.pitch = Float(semitoneOffset * 100)
+        timePitch.rate = 1.0
+
+        engine.attach(playerNode)
+        engine.attach(timePitch)
+        engine.connect(playerNode, to: timePitch, format: format)
+        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
+
+        try engine.start()
+        print("[AudioEngine] Engine started with format: \(format)")
     }
 
     // MARK: - Playback
@@ -59,27 +62,35 @@ class AudioEngine {
         stop()
 
         do {
+            print("[AudioEngine] Downloading from: \(url)")
             let (localURL, _) = try await URLSession.shared.download(from: url)
             let tempURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension("mp3")
             try FileManager.default.moveItem(at: localURL, to: tempURL)
+            print("[AudioEngine] File saved to: \(tempURL)")
             try playFile(at: tempURL)
         } catch {
-            print("Failed to play from URL: \(error)")
+            print("[AudioEngine] Failed to play from URL: \(error)")
         }
     }
 
     func playFile(at url: URL) throws {
+        print("[AudioEngine] ===== playFile called =====")
+        print("[AudioEngine] URL: \(url.path)")
+        print("[AudioEngine] File exists: \(FileManager.default.fileExists(atPath: url.path))")
+        
         stop()
+
+        configureAudioSession()
 
         let file = try AVAudioFile(forReading: url)
         audioFile = file
         duration = Double(file.length) / file.processingFormat.sampleRate
+        print("[AudioEngine] File loaded - duration: \(duration)s, format: \(file.processingFormat)")
 
-        if !engine.isRunning {
-            try engine.start()
-        }
+        try setupAndStartEngine(format: file.processingFormat)
+        print("[AudioEngine] Engine setup complete, scheduling file...")
 
         playerNode.scheduleFile(file, at: nil) { [weak self] in
             Task { @MainActor [weak self] in
@@ -90,18 +101,40 @@ class AudioEngine {
         playerNode.play()
         isPlaying = true
         startProgressTimer()
+        print("[AudioEngine] Playback started successfully")
     }
 
     func pause() {
+        guard isPlaying else { return }
         playerNode.pause()
         isPlaying = false
         stopProgressTimer()
+        print("[AudioEngine] Paused")
     }
 
     func resume() {
+        print("[AudioEngine] ===== resume called =====")
+        print("[AudioEngine] isPlaying: \(isPlaying)")
+        print("[AudioEngine] engine.isRunning: \(engine.isRunning)")
+        print("[AudioEngine] audioFile: \(audioFile != nil ? "loaded" : "nil")")
+        
+        guard !isPlaying else {
+            print("[AudioEngine] Already playing, ignoring resume")
+            return
+        }
+        guard engine.isRunning else {
+            print("[AudioEngine] Cannot resume, engine not running")
+            return
+        }
+        guard audioFile != nil else {
+            print("[AudioEngine] Cannot resume, no file loaded")
+            return
+        }
+        
         playerNode.play()
         isPlaying = true
         startProgressTimer()
+        print("[AudioEngine] Resumed")
     }
 
     func togglePlayback() {
@@ -114,9 +147,11 @@ class AudioEngine {
 
     func stop() {
         playerNode.stop()
+        engine.stop()
         isPlaying = false
         currentTime = 0
         stopProgressTimer()
+        print("[AudioEngine] Stopped")
     }
 
     // MARK: - Transpose
@@ -167,8 +202,9 @@ class AudioEngine {
 
     private func handlePlaybackFinished() {
         isPlaying = false
-        currentTime = 0
+        currentTime = duration
         stopProgressTimer()
+        print("[AudioEngine] Playback finished")
     }
 
     var progress: Double {

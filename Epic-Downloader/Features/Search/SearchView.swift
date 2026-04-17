@@ -3,7 +3,6 @@ import SwiftUI
 struct SearchView: View {
     @State private var viewModel = SearchViewModel()
     @State private var selectedTrack: SpotifyTrack?
-    @Namespace private var animationNamespace
 
     var body: some View {
         ZStack {
@@ -17,10 +16,7 @@ struct SearchView: View {
             }
         }
         .navigationDestination(item: $selectedTrack) { track in
-            SongDetailView(
-                track: track,
-                namespace: animationNamespace
-            )
+            SongDetailView(track: track)
         }
     }
 
@@ -70,9 +66,7 @@ struct SearchView: View {
                                 title: track.name,
                                 artist: track.artistName,
                                 albumArtURL: track.albumArtURL,
-                                duration: track.durationFormatted,
-                                namespace: animationNamespace,
-                                trackId: track.id
+                                duration: track.durationFormatted
                             )
                         }
                         .buttonStyle(.plain)

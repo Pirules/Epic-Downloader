@@ -65,7 +65,7 @@ actor SpotifyService {
 
     // MARK: - Search
 
-    func search(query: String, limit: Int = 20) async throws -> [SpotifyTrack] {
+    func search(query: String, limit: Int = 10) async throws -> [SpotifyTrack] {
         let token = try await getValidToken()
 
         let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
