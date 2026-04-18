@@ -5,6 +5,7 @@ struct SongRowView: View {
     let artist: String
     let albumArtURL: URL?
     let duration: String
+    var hasPreview: Bool = true
     var namespace: Namespace.ID? = nil
     var trackId: String = ""
 
@@ -18,10 +19,24 @@ struct SongRowView: View {
                     .foregroundStyle(Color.theme.primaryText)
                     .lineLimit(1)
 
-                Text(artist)
-                    .font(.theme.caption())
-                    .foregroundStyle(Color.theme.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(artist)
+                        .font(.theme.caption())
+                        .foregroundStyle(Color.theme.secondary)
+                        .lineLimit(1)
+
+                    if !hasPreview {
+                        Text("No Preview")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color.theme.secondary.opacity(0.6))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(Color.theme.secondary.opacity(0.12))
+                            )
+                    }
+                }
             }
 
             Spacer()

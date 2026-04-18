@@ -63,16 +63,44 @@ class AudioEngine {
 
         do {
             print("[AudioEngine] Downloading from: \(url)")
-            let (localURL, _) = try await URLSession.shared.download(from: url)
+            let (localURL, response) = try await URLSession.shared.download(from: url)
+
+            let fileExtension = Self.resolveAudioExtension(from: url, response: response)
             let tempURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
-                .appendingPathExtension("mp3")
+                .appendingPathExtension(fileExtension)
             try FileManager.default.moveItem(at: localURL, to: tempURL)
-            print("[AudioEngine] File saved to: \(tempURL)")
+            print("[AudioEngine] File saved to: \(tempURL) (detected format: \(fileExtension))")
             try playFile(at: tempURL)
         } catch {
             print("[AudioEngine] Failed to play from URL: \(error)")
         }
+    }
+
+    private static func resolveAudioExtension(from url: URL, response: URLResponse) -> String {
+        let mimeType = (response as? HTTPURLResponse)?
+            .value(forHTTPHeaderField: "Content-Type")?
+            .lowercased() ?? ""
+
+        if mimeType.contains("mp4") || mimeType.contains("m4a") || mimeType.contains("aac") {
+            return "m4a"
+        }
+        if mimeType.contains("mpeg") || mimeType.contains("mp3") {
+            return "mp3"
+        }
+        if mimeType.contains("wav") {
+            return "wav"
+        }
+
+        let urlPath = url.absoluteString.lowercased()
+        if urlPath.contains(".m4a") || urlPath.contains(".aac") || urlPath.contains("aac.p") {
+            return "m4a"
+        }
+        if urlPath.contains(".wav") {
+            return "wav"
+        }
+
+        return "mp3"
     }
 
     func playFile(at url: URL) throws {

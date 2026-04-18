@@ -110,6 +110,41 @@ actor SpotifyService {
         }
 
         let searchResponse = try decoder.decode(SpotifySearchResponse.self, from: data)
-        return searchResponse.tracks?.items.map { $0.toDomain() } ?? []
+        var tracks = searchResponse.tracks?.items.map { $0.toDomain() } ?? []
+
+        let tracksNeedingPreview = tracks.enumerated().filter { $0.element.previewURL == nil }
+        if !tracksNeedingPreview.isEmpty {
+            print("[Spotify] \(tracksNeedingPreview.count)/\(tracks.count) tracks missing preview_url, trying iTunes fallback...")
+            await withTaskGroup(of: (Int, URL?).self) { group in
+                for (index, track) in tracksNeedingPreview {
+                    group.addTask {
+                        let url = await ITunesPreviewService.shared.fetchPreviewURL(
+                            title: track.name,
+                            artist: track.artistName
+                        )
+                        return (index, url)
+                    }
+                }
+                for await (index, previewURL) in group {
+                    if let previewURL {
+                        let old = tracks[index]
+                        tracks[index] = SpotifyTrack(
+                            id: old.id,
+                            name: old.name,
+                            artistName: old.artistName,
+                            albumName: old.albumName,
+                            albumArtURL: old.albumArtURL,
+                            previewURL: previewURL,
+                            durationMs: old.durationMs,
+                            spotifyURI: old.spotifyURI
+                        )
+                    }
+                }
+            }
+            let resolved = tracks.filter { $0.previewURL != nil }.count
+            print("[Spotify] After iTunes fallback: \(resolved)/\(tracks.count) tracks have previews")
+        }
+
+        return tracks
     }
 }

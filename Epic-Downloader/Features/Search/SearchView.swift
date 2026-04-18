@@ -66,7 +66,8 @@ struct SearchView: View {
                                 title: track.name,
                                 artist: track.artistName,
                                 albumArtURL: track.albumArtURL,
-                                duration: track.durationFormatted
+                                duration: track.durationFormatted,
+                                hasPreview: track.previewURL != nil
                             )
                         }
                         .buttonStyle(.plain)
