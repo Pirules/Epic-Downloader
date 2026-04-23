@@ -1,0 +1,33 @@
+{
+  "last_updated": "2026-04-17T22:50:00Z",
+  "transcripts": {
+    "da6cc2a9-b374-48e1-b7aa-61a711593dd0": {
+      "mtime": 1776487605,
+      "summary": "Mini player UI changes: floating circle on bottom-left, only show after leaving song detail"
+    },
+    "584b656c-28e5-4945-acbb-3b3298cb568a": {
+      "mtime": 1776465238,
+      "summary": "iTunes preview fallback, AAC format fix, AudioEngine playback fixes, preview availability UI"
+    },
+    "291e002f-030d-4e63-bce3-a34999d72b90": {
+      "mtime": 1776463713,
+      "summary": "Album art layout fix: matchedGeometryEffect removed, replaced with spring scale animation"
+    },
+    "49f7b880-c247-4477-ab49-944b60b65b75": {
+      "mtime": 1776463063,
+      "summary": "AudioEngine resume bug fix, LibraryView play integration, SongDetailView preview guard"
+    },
+    "f79fb3a6-1125-4e5a-9532-b6b83a8a0e05": {
+      "mtime": 1776460599,
+      "summary": "Initial app implementation: Spotify search, song detail, audio preview, library, backend setup"
+    },
+    "b9f692f4-1eaa-43a8-a971-077ac1f540e1": {
+      "mtime": 1776460367,
+      "summary": "Spotify API docs lookup, confirmed Client Credentials flow usage"
+    },
+    "009464e3-c120-4557-9740-168483693701": {
+      "mtime": 1776388693,
+      "summary": "Created swiftui-development skill (project-scoped, iOS 17+ comprehensive reference)"
+    }
+  }
+}

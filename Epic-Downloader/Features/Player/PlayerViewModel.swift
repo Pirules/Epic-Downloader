@@ -10,7 +10,8 @@ class PlayerViewModel {
     var currentTrackTitle: String?
     var currentTrackArtist: String?
     var currentAlbumArtURL: URL?
-    var isVisible: Bool { currentTrackTitle != nil }
+    var isDetailViewActive = false
+    var isVisible: Bool { currentTrackTitle != nil && !isDetailViewActive }
 
     var isPlaying: Bool { audioEngine.isPlaying }
     var progress: Double { audioEngine.progress }

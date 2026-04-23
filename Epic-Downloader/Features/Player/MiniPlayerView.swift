@@ -7,7 +7,6 @@ struct MiniPlayerView: View {
     var body: some View {
         if player.isVisible {
             VStack(spacing: 0) {
-                // Progress bar at top
                 GeometryReader { geo in
                     Rectangle()
                         .fill(Color.theme.accent)
@@ -20,14 +19,12 @@ struct MiniPlayerView: View {
                 .frame(height: 2)
 
                 HStack(spacing: 12) {
-                    // Album art
                     AlbumArtView(
                         url: player.currentAlbumArtURL,
                         size: 44,
                         cornerRadius: 8
                     )
 
-                    // Track info
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.currentTrackTitle ?? "")
                             .font(.theme.headline())
@@ -50,7 +47,6 @@ struct MiniPlayerView: View {
 
                     Spacer()
 
-                    // Play/Pause
                     Button {
                         player.togglePlayback()
                     } label: {
@@ -60,7 +56,6 @@ struct MiniPlayerView: View {
                             .frame(width: 36, height: 36)
                     }
 
-                    // Close
                     Button {
                         withAnimation(.easeInOut(duration: 0.25)) {
                             player.stop()

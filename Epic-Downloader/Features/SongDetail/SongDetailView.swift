@@ -34,6 +34,7 @@ struct SongDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.theme.background, for: .navigationBar)
         .onAppear {
+            PlayerViewModel.shared.isDetailViewActive = true
             if !hasAppeared {
                 hasAppeared = true
                 if track.previewURL != nil {
@@ -47,7 +48,7 @@ struct SongDetailView: View {
             }
         }
         .onDisappear {
-            viewModel.stopPlayback()
+            PlayerViewModel.shared.isDetailViewActive = false
         }
     }
 
