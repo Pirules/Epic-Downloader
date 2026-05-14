@@ -9,24 +9,54 @@ struct LibraryView: View {
     @State private var viewModel = LibraryViewModel()
     @State private var player = PlayerViewModel.shared
     @State private var trackToDelete: BackingTrack?
+    @State private var filter: LibraryFilter = .tracks
+
+    enum LibraryFilter: String, CaseIterable {
+        case tracks = "Tracks"
+        case edits = "Edits"
+    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 16),
         GridItem(.flexible(), spacing: 16)
     ]
 
+    private var filteredTracks: [BackingTrack] {
+        switch filter {
+        case .tracks: return viewModel.tracks.filter { !$0.isEdit }
+        case .edits:  return viewModel.tracks.filter { $0.isEdit }
+        }
+    }
+
     var body: some View {
         ZStack {
             Color.theme.background
                 .ignoresSafeArea()
 
-            if viewModel.tracks.isEmpty {
-                emptyState
-            } else {
-                trackGrid
+            VStack(spacing: 0) {
+                Picker("Section", selection: $filter) {
+                    ForEach(LibraryFilter.allCases, id: \.self) { f in
+                        Text(f.rawValue).tag(f)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+                if filteredTracks.isEmpty {
+                    Spacer(minLength: 0)
+                    emptyState
+                    Spacer(minLength: 0)
+                } else {
+                    trackGrid
+                }
             }
         }
         .navigationTitle("Library")
+        .navigationDestination(for: BackingTrack.self) { track in
+            BackingTrackEditView(track: track)
+        }
         .onAppear {
             viewModel.setModelContext(modelContext)
         }
@@ -54,15 +84,17 @@ struct LibraryView: View {
 
     private var emptyState: some View {
         VStack(spacing: 16) {
-            Image(systemName: "music.note.house")
+            Image(systemName: filter == .edits ? "scissors" : "music.note.house")
                 .font(.system(size: 48))
                 .foregroundStyle(Color.theme.secondary.opacity(0.5))
 
-            Text("Your library is empty")
+            Text(filter == .edits ? "No edits yet" : "Your library is empty")
                 .font(.theme.title3())
                 .foregroundStyle(Color.theme.primaryText)
 
-            Text("Downloaded backing tracks will appear here")
+            Text(filter == .edits
+                 ? "Open a track and save a transposed or cut version to find it here"
+                 : "Downloaded backing tracks will appear here")
                 .font(.theme.body())
                 .foregroundStyle(Color.theme.secondary)
                 .multilineTextAlignment(.center)
@@ -75,37 +107,42 @@ struct LibraryView: View {
     private var trackGrid: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(viewModel.tracks) { track in
+                ForEach(filteredTracks) { track in
                     trackCard(track)
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 8)
+            .padding(.top, 4)
             .padding(.bottom, 100)
         }
     }
 
     private func trackCard(_ track: BackingTrack) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            AlbumArtView(
-                url: track.albumArtURL,
-                size: .infinity,
-                cornerRadius: 12
-            )
-            .aspectRatio(1, contentMode: .fit)
-            .clipped()
+            NavigationLink(value: track) {
+                VStack(alignment: .leading, spacing: 8) {
+                    AlbumArtView(
+                        url: track.albumArtURL,
+                        size: .infinity,
+                        cornerRadius: 12
+                    )
+                    .aspectRatio(1, contentMode: .fit)
+                    .clipped()
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(track.title)
-                    .font(.theme.headline())
-                    .foregroundStyle(Color.theme.primaryText)
-                    .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title)
+                            .font(.theme.headline())
+                            .foregroundStyle(Color.theme.primaryText)
+                            .lineLimit(1)
 
-                Text(track.artistName)
-                    .font(.theme.caption())
-                    .foregroundStyle(Color.theme.secondary)
-                    .lineLimit(1)
+                        Text(track.artistName)
+                            .font(.theme.caption())
+                            .foregroundStyle(Color.theme.secondary)
+                            .lineLimit(1)
+                    }
+                }
             }
+            .buttonStyle(.plain)
 
             HStack {
                 Button {

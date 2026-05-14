@@ -22,6 +22,10 @@ class AudioEngine {
 
     private var audioFile: AVAudioFile?
     private var progressTimer: Timer?
+    // Offset added to playerNode.playerTime so currentTime stays in sync after seek
+    private var playbackStartTimeOffset: TimeInterval = 0
+    // Bumped on every schedule/stop so stale AVAudioPlayerNode completion handlers no-op
+    private var scheduleGeneration: UInt64 = 0
 
     private static let semitoneMin = -12
     private static let semitoneMax = 12
@@ -151,10 +155,14 @@ class AudioEngine {
         logger.info("File loaded — duration: \(self.duration)s")
 
         try setupAndStartEngine(format: file.processingFormat)
+        playbackStartTimeOffset = 0
 
+        scheduleGeneration &+= 1
+        let gen = scheduleGeneration
         playerNode.scheduleFile(file, at: nil) { [weak self] in
             Task { @MainActor [weak self] in
-                self?.handlePlaybackFinished()
+                guard let self, gen == self.scheduleGeneration else { return }
+                self.handlePlaybackFinished()
             }
         }
 
@@ -198,6 +206,7 @@ class AudioEngine {
     }
 
     func stop() {
+        scheduleGeneration &+= 1   // invalidate any in-flight completion handlers
         removeSpectrumTap()
         playerNode.stop()
         engine.stop()
@@ -250,9 +259,50 @@ class AudioEngine {
               let playerTime = playerNode.playerTime(forNodeTime: nodeTime) else {
             return
         }
-        currentTime = Double(playerTime.sampleTime) / playerTime.sampleRate
+        currentTime = playbackStartTimeOffset + Double(playerTime.sampleTime) / playerTime.sampleRate
         if currentTime >= duration {
             handlePlaybackFinished()
+        }
+    }
+
+    func seek(to time: TimeInterval) {
+        guard let file = audioFile else { return }
+        let sampleRate = file.processingFormat.sampleRate
+        let clampedTime = max(0, min(time, duration))
+        let newFrame = AVAudioFramePosition(clampedTime * sampleRate)
+        let remainingFrames = AVAudioFrameCount(max(0, file.length - newFrame))
+
+        let wasPlaying = isPlaying
+        scheduleGeneration &+= 1   // invalidate the previously-scheduled file's completion handler
+        playerNode.stop()
+        isPlaying = false
+
+        guard remainingFrames > 0 else {
+            currentTime = duration
+            playbackStartTimeOffset = duration
+            return
+        }
+
+        scheduleGeneration &+= 1
+        let gen = scheduleGeneration
+        playerNode.scheduleSegment(
+            file,
+            startingFrame: newFrame,
+            frameCount: remainingFrames,
+            at: nil
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, gen == self.scheduleGeneration else { return }
+                self.handlePlaybackFinished()
+            }
+        }
+
+        playbackStartTimeOffset = clampedTime
+        currentTime = clampedTime
+
+        if wasPlaying {
+            playerNode.play()
+            isPlaying = true
         }
     }
 

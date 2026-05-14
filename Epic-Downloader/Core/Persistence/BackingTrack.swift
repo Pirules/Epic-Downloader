@@ -38,6 +38,12 @@ class BackingTrack {
         albumArtURLString.flatMap { URL(string: $0) }
     }
 
+    /// True when this track was produced by BackingTrackRenderer (transpose / cut edit).
+    /// Distinguished by the `_edit_<id>` suffix added to `trackId` at render time.
+    var isEdit: Bool {
+        trackId.contains("_edit_")
+    }
+
     var durationFormatted: String {
         let totalSeconds = durationMs / 1000
         let minutes = totalSeconds / 60
