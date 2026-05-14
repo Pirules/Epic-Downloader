@@ -19,6 +19,11 @@ DOWNLOAD_DIR = Path(os.getenv("DOWNLOAD_DIR", "/tmp/epic-downloader"))
 MAX_DURATION_SECONDS = int(os.getenv("MAX_DURATION_SECONDS", "600"))  # 10 min cap
 CLEANUP_AGE_SECONDS = int(os.getenv("CLEANUP_AGE_SECONDS", "900"))    # 15 min
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
+# Browser to pull cookies from ("chrome", "firefox", "safari", "edge") or empty to skip
+# Set to empty string to use a cookies.txt file via COOKIES_FILE instead
+COOKIES_FROM_BROWSER = os.getenv("COOKIES_FROM_BROWSER", "chrome")
+# Path to a Netscape-format cookies.txt file (used when COOKIES_FROM_BROWSER is empty)
+COOKIES_FILE = os.getenv("COOKIES_FILE", str(Path(__file__).parent / "cookies.txt"))
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("epic-backend")
@@ -59,7 +64,6 @@ class ExtractResponse(BaseModel):
 def search_and_download(query: str, output_path: Path) -> dict:
     """Use yt-dlp to find the best YouTube match and extract audio."""
     ydl_opts = {
-        "format": "bestaudio/best",
         "postprocessors": [{
             "key": "FFmpegExtractAudio",
             "preferredcodec": "mp3",
@@ -67,13 +71,17 @@ def search_and_download(query: str, output_path: Path) -> dict:
         }],
         "outtmpl": str(output_path),
         "noplaylist": True,
-        "quiet": True,
-        "no_warnings": True,
+        "quiet": False,
         "default_search": "ytsearch1",
         "match_filter": yt_dlp.utils.match_filter_func(
             f"duration <= {MAX_DURATION_SECONDS}"
         ),
     }
+
+    if COOKIES_FROM_BROWSER:
+        ydl_opts["cookiesfrombrowser"] = (COOKIES_FROM_BROWSER,)
+    elif Path(COOKIES_FILE).exists():
+        ydl_opts["cookiefile"] = COOKIES_FILE
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(query, download=True)

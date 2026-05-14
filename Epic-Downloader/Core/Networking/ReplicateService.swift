@@ -39,6 +39,16 @@ nonisolated struct ReplicateOutput: Decodable, Sendable {
     }
 }
 
+private struct ReplicateModel: Decodable {
+    let latestVersion: VersionRef
+    enum CodingKeys: String, CodingKey {
+        case latestVersion = "latest_version"
+    }
+    struct VersionRef: Decodable {
+        let id: String
+    }
+}
+
 actor ReplicateService {
     static let shared = ReplicateService()
 
@@ -46,8 +56,14 @@ actor ReplicateService {
     private let decoder = JSONDecoder()
     private let baseURL = "https://api.replicate.com/v1"
 
+    private static let maxPollAttempts = 120
+    private static let pollIntervalSeconds: Double = 3
+
+    private var cachedLatestVersion: String?
+
     func removeVocals(audioURL: URL) async throws -> URL {
         let token = AppConfig.replicateAPIToken
+        let version = try await latestModelVersion(token: token)
         let predictionURL = URL(string: "\(baseURL)/predictions")!
 
         var request = URLRequest(url: predictionURL)
@@ -57,7 +73,7 @@ actor ReplicateService {
         request.timeoutInterval = 300
 
         let body: [String: Any] = [
-            "version": "25a173108cff36ef9f80f854c162d01df9e6528be175794b81571f6c6b7ce080",
+            "version": version,
             "input": [
                 "audio": audioURL.absoluteString,
                 "stem": "vocals"
@@ -70,7 +86,8 @@ actor ReplicateService {
         guard let httpResponse = response as? HTTPURLResponse,
               (200...299).contains(httpResponse.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw APIError.httpError(statusCode: code)
+            let respBody = String(data: data, encoding: .utf8) ?? "(no body)"
+            throw APIError.serverError("Replicate \(code): \(respBody)")
         }
 
         let prediction = try decoder.decode(ReplicatePrediction.self, from: data)
@@ -78,12 +95,22 @@ actor ReplicateService {
         return try await pollForResult(predictionId: prediction.id, token: token)
     }
 
+    private func latestModelVersion(token: String) async throws -> String {
+        if let cached = cachedLatestVersion { return cached }
+        let url = URL(string: "\(baseURL)/models/\(AppConfig.demucsModelVersion)")!
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await session.data(for: request)
+        let model = try decoder.decode(ReplicateModel.self, from: data)
+        cachedLatestVersion = model.latestVersion.id
+        return model.latestVersion.id
+    }
+
     private func pollForResult(predictionId: String, token: String) async throws -> URL {
         let pollURL = URL(string: "\(baseURL)/predictions/\(predictionId)")!
-        let maxAttempts = 120
 
-        for _ in 0..<maxAttempts {
-            try await Task.sleep(for: .seconds(3))
+        for _ in 0..<Self.maxPollAttempts {
+            try await Task.sleep(for: .seconds(Self.pollIntervalSeconds))
 
             var request = URLRequest(url: pollURL)
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -108,6 +135,7 @@ actor ReplicateService {
             }
         }
 
-        throw APIError.serverError("Vocal removal timed out after \(maxAttempts * 3) seconds")
+        let timeout = Int(Double(Self.maxPollAttempts) * Self.pollIntervalSeconds)
+        throw APIError.serverError("Vocal removal timed out after \(timeout) seconds")
     }
 }
