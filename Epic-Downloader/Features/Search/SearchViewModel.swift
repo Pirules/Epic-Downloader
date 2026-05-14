@@ -10,6 +10,8 @@ class SearchViewModel {
 
     private var searchTask: Task<Void, Never>?
 
+    private static let debounceMs: Int = 300
+
     func onSearchTextChanged() {
         searchTask?.cancel()
 
@@ -22,7 +24,7 @@ class SearchViewModel {
 
         isLoading = true
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(300))
+            try? await Task.sleep(for: .milliseconds(Self.debounceMs))
 
             guard !Task.isCancelled else { return }
 

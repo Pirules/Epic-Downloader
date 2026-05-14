@@ -1,6 +1,10 @@
 import Foundation
 import AVFoundation
 import Observation
+import OSLog
+import Accelerate
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "AudioEngine")
 
 @Observable
 class AudioEngine {
@@ -14,12 +18,42 @@ class AudioEngine {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var semitoneOffset: Int = 0
+    private(set) var spectrumLevels: [Float] = Array(repeating: 0, count: numSpectrumBars)
 
     private var audioFile: AVAudioFile?
     private var progressTimer: Timer?
 
+    private static let semitoneMin = -12
+    private static let semitoneMax = 12
+    private static let progressTimerInterval: TimeInterval = 0.1
+
+    // MARK: - FFT Constants
+
+    private static let fftSize = 1024
+    private static let numSpectrumBars = 50
+    private static let log2N = vDSP_Length(10) // log2(1024)
+    private static let minFrequency: Float = 40
+    private static let maxFrequency: Float = 16000
+    // Asymmetric smoothing: fast attack, slow decay
+    private static let attackAlpha: Float = 0.8
+    private static let decayAlpha: Float = 0.15
+
+    // MARK: - FFT State
+
+    private var fftSetup: FFTSetup?
+    private var hannWindow: [Float] = Array(repeating: 0, count: fftSize)
+    private var smoothedSpectrum: [Float] = Array(repeating: 0, count: numSpectrumBars)
+    private var runningMax: Float = 1e-4
+    private var lastSpectrumUpdate: Date = .distantPast
+
     private init() {
-        configureAudioSession()
+        setupSpectrumAnalysis()
+    }
+
+    deinit {
+        if let setup = fftSetup {
+            vDSP_destroy_fftsetup(setup)
+        }
     }
 
     // MARK: - Audio Session
@@ -31,7 +65,7 @@ class AudioEngine {
             try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
         } catch {
-            print("[AudioEngine] Session config failed: \(error)")
+            logger.error("Session config failed: \(error)")
         }
         #endif
     }
@@ -53,7 +87,8 @@ class AudioEngine {
         engine.connect(timePitch, to: engine.mainMixerNode, format: format)
 
         try engine.start()
-        print("[AudioEngine] Engine started with format: \(format)")
+        installSpectrumTap()
+        logger.info("Engine started with format: \(format)")
     }
 
     // MARK: - Playback
@@ -62,7 +97,7 @@ class AudioEngine {
         stop()
 
         do {
-            print("[AudioEngine] Downloading from: \(url)")
+            logger.info("Downloading from: \(url)")
             let (localURL, response) = try await URLSession.shared.download(from: url)
 
             let fileExtension = Self.resolveAudioExtension(from: url, response: response)
@@ -70,10 +105,10 @@ class AudioEngine {
                 .appendingPathComponent(UUID().uuidString)
                 .appendingPathExtension(fileExtension)
             try FileManager.default.moveItem(at: localURL, to: tempURL)
-            print("[AudioEngine] File saved to: \(tempURL) (detected format: \(fileExtension))")
+            logger.info("File saved to temp (detected format: \(fileExtension))")
             try playFile(at: tempURL)
         } catch {
-            print("[AudioEngine] Failed to play from URL: \(error)")
+            logger.error("Failed to play from URL: \(error)")
         }
     }
 
@@ -104,10 +139,8 @@ class AudioEngine {
     }
 
     func playFile(at url: URL) throws {
-        print("[AudioEngine] ===== playFile called =====")
-        print("[AudioEngine] URL: \(url.path)")
-        print("[AudioEngine] File exists: \(FileManager.default.fileExists(atPath: url.path))")
-        
+        logger.info("playFile called — path: \(url.lastPathComponent), exists: \(FileManager.default.fileExists(atPath: url.path))")
+
         stop()
 
         configureAudioSession()
@@ -115,10 +148,9 @@ class AudioEngine {
         let file = try AVAudioFile(forReading: url)
         audioFile = file
         duration = Double(file.length) / file.processingFormat.sampleRate
-        print("[AudioEngine] File loaded - duration: \(duration)s, format: \(file.processingFormat)")
+        logger.info("File loaded — duration: \(self.duration)s")
 
         try setupAndStartEngine(format: file.processingFormat)
-        print("[AudioEngine] Engine setup complete, scheduling file...")
 
         playerNode.scheduleFile(file, at: nil) { [weak self] in
             Task { @MainActor [weak self] in
@@ -129,7 +161,7 @@ class AudioEngine {
         playerNode.play()
         isPlaying = true
         startProgressTimer()
-        print("[AudioEngine] Playback started successfully")
+        logger.info("Playback started")
     }
 
     func pause() {
@@ -137,32 +169,24 @@ class AudioEngine {
         playerNode.pause()
         isPlaying = false
         stopProgressTimer()
-        print("[AudioEngine] Paused")
+        logger.info("Paused")
     }
 
     func resume() {
-        print("[AudioEngine] ===== resume called =====")
-        print("[AudioEngine] isPlaying: \(isPlaying)")
-        print("[AudioEngine] engine.isRunning: \(engine.isRunning)")
-        print("[AudioEngine] audioFile: \(audioFile != nil ? "loaded" : "nil")")
-        
-        guard !isPlaying else {
-            print("[AudioEngine] Already playing, ignoring resume")
-            return
-        }
+        guard !isPlaying else { return }
         guard engine.isRunning else {
-            print("[AudioEngine] Cannot resume, engine not running")
+            logger.warning("Cannot resume — engine not running")
             return
         }
         guard audioFile != nil else {
-            print("[AudioEngine] Cannot resume, no file loaded")
+            logger.warning("Cannot resume — no file loaded")
             return
         }
-        
+
         playerNode.play()
         isPlaying = true
         startProgressTimer()
-        print("[AudioEngine] Resumed")
+        logger.info("Resumed")
     }
 
     func togglePlayback() {
@@ -174,18 +198,22 @@ class AudioEngine {
     }
 
     func stop() {
+        removeSpectrumTap()
         playerNode.stop()
         engine.stop()
         isPlaying = false
         currentTime = 0
+        spectrumLevels = Array(repeating: 0, count: Self.numSpectrumBars)
+        smoothedSpectrum = Array(repeating: 0, count: Self.numSpectrumBars)
+        runningMax = 1e-4
         stopProgressTimer()
-        print("[AudioEngine] Stopped")
+        logger.info("Stopped")
     }
 
     // MARK: - Transpose
 
     func setSemitoneOffset(_ semitones: Int) {
-        let clamped = max(-12, min(12, semitones))
+        let clamped = max(Self.semitoneMin, min(Self.semitoneMax, semitones))
         semitoneOffset = clamped
         timePitch.pitch = Float(clamped * 100)
     }
@@ -206,7 +234,7 @@ class AudioEngine {
 
     private func startProgressTimer() {
         stopProgressTimer()
-        progressTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        progressTimer = Timer.scheduledTimer(withTimeInterval: Self.progressTimerInterval, repeats: true) { [weak self] _ in
             self?.updateProgress()
         }
     }
@@ -231,12 +259,119 @@ class AudioEngine {
     private func handlePlaybackFinished() {
         isPlaying = false
         currentTime = duration
+        spectrumLevels = Array(repeating: 0, count: Self.numSpectrumBars)
         stopProgressTimer()
-        print("[AudioEngine] Playback finished")
+        logger.info("Playback finished")
     }
 
     var progress: Double {
         guard duration > 0 else { return 0 }
         return min(currentTime / duration, 1.0)
+    }
+
+    // MARK: - Spectrum Analysis
+
+    private func setupSpectrumAnalysis() {
+        fftSetup = vDSP_create_fftsetup(Self.log2N, FFTRadix(FFT_RADIX2))
+        vDSP_hann_window(&hannWindow, vDSP_Length(Self.fftSize), Int32(vDSP_HANN_NORM))
+    }
+
+    private func installSpectrumTap() {
+        let mixerNode = engine.mainMixerNode
+        let tapFormat = mixerNode.outputFormat(forBus: 0)
+        mixerNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(Self.fftSize), format: tapFormat) { [weak self] buffer, _ in
+            self?.processBuffer(buffer)
+        }
+    }
+
+    private func removeSpectrumTap() {
+        engine.mainMixerNode.removeTap(onBus: 0)
+    }
+
+    private func processBuffer(_ buffer: AVAudioPCMBuffer) {
+        // Throttle updates to ~30fps
+        let now = Date()
+        guard now.timeIntervalSince(lastSpectrumUpdate) >= 1.0 / 30.0 else { return }
+        lastSpectrumUpdate = now
+
+        guard let channelData = buffer.floatChannelData else { return }
+        let frameLength = Int(buffer.frameLength)
+        guard frameLength >= Self.fftSize else { return }
+
+        // Mix to mono
+        var samples = Array(UnsafeBufferPointer(start: channelData[0], count: Self.fftSize))
+        if buffer.format.channelCount > 1 {
+            let ch1 = Array(UnsafeBufferPointer(start: channelData[1], count: Self.fftSize))
+            vDSP_vadd(samples, 1, ch1, 1, &samples, 1, vDSP_Length(Self.fftSize))
+            var half: Float = 0.5
+            vDSP_vsmul(samples, 1, &half, &samples, 1, vDSP_Length(Self.fftSize))
+        }
+
+        // Apply Hann window
+        vDSP_vmul(samples, 1, hannWindow, 1, &samples, 1, vDSP_Length(Self.fftSize))
+
+        // Pack real input into split complex (even indices → real, odd → imag)
+        var real = stride(from: 0, to: Self.fftSize, by: 2).map { samples[$0] }
+        var imag = stride(from: 1, to: Self.fftSize, by: 2).map { samples[$0] }
+
+        // Forward FFT and magnitude calculation — pointers must remain valid for the full scope
+        guard let setup = fftSetup else { return }
+        var magnitudes = [Float](repeating: 0, count: Self.fftSize / 2)
+        real.withUnsafeMutableBufferPointer { realPtr in
+            imag.withUnsafeMutableBufferPointer { imagPtr in
+                var splitComplex = DSPSplitComplex(realp: realPtr.baseAddress!, imagp: imagPtr.baseAddress!)
+                vDSP_fft_zrip(setup, &splitComplex, 1, Self.log2N, FFTDirection(FFT_FORWARD))
+                vDSP_zvabs(&splitComplex, 1, &magnitudes, 1, vDSP_Length(Self.fftSize / 2))
+            }
+        }
+        var normFactor: Float = 1.0 / Float(Self.fftSize)
+        vDSP_vsmul(magnitudes, 1, &normFactor, &magnitudes, 1, vDSP_Length(Self.fftSize / 2))
+
+        let sampleRate = Float(buffer.format.sampleRate)
+        var bands = computeFrequencyBands(magnitudes: magnitudes, sampleRate: sampleRate)
+
+        // Running normalization keeps the display scale stable across different volumes
+        var bandMax: Float = 0
+        vDSP_maxv(bands, 1, &bandMax, vDSP_Length(Self.numSpectrumBars))
+        runningMax = max(runningMax * 0.995, bandMax)
+        if runningMax > 1e-4 {
+            var invMax = 1.0 / runningMax
+            vDSP_vsmul(bands, 1, &invMax, &bands, 1, vDSP_Length(Self.numSpectrumBars))
+        }
+
+        // Asymmetric smoothing: fast attack (α=0.8), slow decay (α=0.15)
+        for i in 0..<Self.numSpectrumBars {
+            let alpha = bands[i] > smoothedSpectrum[i] ? Self.attackAlpha : Self.decayAlpha
+            smoothedSpectrum[i] = alpha * bands[i] + (1.0 - alpha) * smoothedSpectrum[i]
+        }
+
+        let result = smoothedSpectrum
+        DispatchQueue.main.async { [weak self] in
+            self?.spectrumLevels = result
+        }
+    }
+
+    private func computeFrequencyBands(magnitudes: [Float], sampleRate: Float) -> [Float] {
+        let binWidth = sampleRate / Float(Self.fftSize)
+        let logMin = log10(Self.minFrequency)
+        let logMax = log10(Self.maxFrequency)
+        var bands = [Float](repeating: 0, count: Self.numSpectrumBars)
+
+        for i in 0..<Self.numSpectrumBars {
+            let lowFreq = pow(10, logMin + (logMax - logMin) * Float(i) / Float(Self.numSpectrumBars))
+            let highFreq = pow(10, logMin + (logMax - logMin) * Float(i + 1) / Float(Self.numSpectrumBars))
+
+            let lowBin = max(0, Int(lowFreq / binWidth))
+            let highBin = min(magnitudes.count - 1, Int(highFreq / binWidth))
+
+            if lowBin <= highBin {
+                var mean: Float = 0
+                let slice = Array(magnitudes[lowBin...highBin])
+                vDSP_meanv(slice, 1, &mean, vDSP_Length(slice.count))
+                bands[i] = mean
+            }
+        }
+
+        return bands
     }
 }

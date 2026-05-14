@@ -1,5 +1,9 @@
 import Foundation
 import Observation
+import OSLog
+import SwiftData
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "SongDetail")
 
 @Observable
 class SongDetailViewModel {
@@ -12,6 +16,13 @@ class SongDetailViewModel {
     var errorMessage: String?
     var hasBackingTrack = false
     var savedFilePath: String?
+
+    private var backingTrackTask: Task<Void, Never>?
+    private var modelContext: ModelContext?
+
+    func setModelContext(_ context: ModelContext) {
+        self.modelContext = context
+    }
 
     enum BackingTrackStage: Equatable {
         case idle
@@ -62,6 +73,7 @@ class SongDetailViewModel {
     var currentTime: TimeInterval { audioEngine.currentTime }
     var duration: TimeInterval { audioEngine.duration }
     var semitoneOffset: Int { audioEngine.semitoneOffset }
+    var spectrumLevels: [Float] { audioEngine.spectrumLevels }
 
     // MARK: - Preview Playback
 
@@ -100,7 +112,21 @@ class SongDetailViewModel {
 
     // MARK: - Backing Track Pipeline
 
-    func requestBackingTrack() async {
+    func requestBackingTrack() {
+        backingTrackTask?.cancel()
+        backingTrackTask = Task { await runBackingTrackPipeline() }
+    }
+
+    func cancelBackingTrack() {
+        backingTrackTask?.cancel()
+        backingTrackTask = nil
+        if backingTrackProgress.isProcessing {
+            backingTrackProgress = .idle
+            isLoadingBackingTrack = false
+        }
+    }
+
+    private func runBackingTrackPipeline() async {
         isLoadingBackingTrack = true
         backingTrackProgress = .searchingAudio
 
@@ -128,11 +154,14 @@ class SongDetailViewModel {
             )
 
             savedFilePath = localPath
+            persistBackingTrack(filePath: localPath)
             backingTrackProgress = .completed
             hasBackingTrack = true
+            logger.info("Backing track pipeline completed for: \(self.track.name)")
 
         } catch {
             if !Task.isCancelled {
+                logger.error("Backing track pipeline failed: \(error)")
                 backingTrackProgress = .failed(error.localizedDescription)
             }
         }
@@ -140,12 +169,37 @@ class SongDetailViewModel {
         isLoadingBackingTrack = false
     }
 
+    private func persistBackingTrack(filePath: String) {
+        guard let context = modelContext else {
+            logger.error("Cannot persist backing track — no modelContext set")
+            return
+        }
+        let backingTrack = BackingTrack(
+            trackId: track.id,
+            title: track.name,
+            artistName: track.artistName,
+            albumName: track.albumName,
+            albumArtURLString: track.albumArtURL?.absoluteString,
+            filePath: filePath,
+            semitoneOffset: audioEngine.semitoneOffset,
+            durationMs: track.durationMs
+        )
+        context.insert(backingTrack)
+        do {
+            try context.save()
+            logger.info("Persisted backing track to library: \(self.track.name)")
+        } catch {
+            logger.error("Failed to save backing track: \(error)")
+        }
+    }
+
     // MARK: - Time Formatting
 
     func formatTime(_ time: TimeInterval) -> String {
         guard time.isFinite, time >= 0 else { return "0:00" }
-        let minutes = Int(time) / 60
-        let seconds = Int(time) % 60
+        let clamped = min(time, duration > 0 ? duration : time)
+        let minutes = Int(clamped) / 60
+        let seconds = Int(clamped) % 60
         return String(format: "%d:%02d", minutes, seconds)
     }
 }

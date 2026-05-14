@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 import SwiftData
+import OSLog
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "Library")
 
 @Observable
 class LibraryViewModel {
@@ -23,6 +26,7 @@ class LibraryViewModel {
             tracks = try context.fetch(descriptor)
         } catch {
             errorMessage = error.localizedDescription
+            logger.error("Failed to fetch tracks: \(error)")
         }
     }
 
@@ -30,11 +34,19 @@ class LibraryViewModel {
         guard let context = modelContext else { return }
 
         Task {
-            try? await FileStorageService.shared.deleteFile(at: track.filePath)
+            do {
+                try await FileStorageService.shared.deleteFile(at: track.filePath)
+            } catch {
+                logger.error("Failed to delete file for '\(track.title)': \(error)")
+            }
         }
 
         context.delete(track)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            logger.error("Failed to save context after delete: \(error)")
+        }
         fetchTracks()
     }
 
@@ -57,7 +69,11 @@ class LibraryViewModel {
         )
 
         context.insert(backingTrack)
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            logger.error("Failed to save backing track '\(spotifyTrack.name)': \(error)")
+        }
         fetchTracks()
     }
 

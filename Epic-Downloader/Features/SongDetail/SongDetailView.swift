@@ -1,13 +1,15 @@
 import SwiftUI
+import SwiftData
 
 struct SongDetailView: View {
     let track: SpotifyTrack
 
+    @Environment(\.modelContext) private var modelContext
     @State private var viewModel: SongDetailViewModel
     @State private var hasAppeared = false
     @State private var artVisible = false
 
-    init(track: SpotifyTrack, namespace: Namespace.ID? = nil) {
+    init(track: SpotifyTrack) {
         self.track = track
         self._viewModel = State(initialValue: SongDetailViewModel(track: track))
     }
@@ -35,6 +37,7 @@ struct SongDetailView: View {
         .toolbarBackground(Color.theme.background, for: .navigationBar)
         .onAppear {
             PlayerViewModel.shared.isDetailViewActive = true
+            viewModel.setModelContext(modelContext)
             if !hasAppeared {
                 hasAppeared = true
                 if track.previewURL != nil {
@@ -49,6 +52,7 @@ struct SongDetailView: View {
         }
         .onDisappear {
             PlayerViewModel.shared.isDetailViewActive = false
+            viewModel.cancelBackingTrack()
         }
     }
 
@@ -94,6 +98,7 @@ struct SongDetailView: View {
         WaveformView(
             isPlaying: viewModel.isPlaying,
             progress: viewModel.progress,
+            levels: viewModel.spectrumLevels,
             barCount: 50,
             height: 40
         )
@@ -202,7 +207,7 @@ struct SongDetailView: View {
                         .multilineTextAlignment(.center)
 
                     Button("Try Again") {
-                        Task { await viewModel.requestBackingTrack() }
+                        viewModel.requestBackingTrack()
                     }
                     .font(.theme.caption())
                     .foregroundStyle(Color.theme.accent)
@@ -213,7 +218,7 @@ struct SongDetailView: View {
 
     private var downloadButton: some View {
         Button {
-            Task { await viewModel.requestBackingTrack() }
+            viewModel.requestBackingTrack()
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle")

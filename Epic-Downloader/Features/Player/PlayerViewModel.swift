@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+@MainActor
 @Observable
 class PlayerViewModel {
     static let shared = PlayerViewModel()

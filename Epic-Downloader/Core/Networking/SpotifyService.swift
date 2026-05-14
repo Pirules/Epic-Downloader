@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "Spotify")
 
 actor SpotifyService {
     static let shared = SpotifyService()
@@ -7,6 +10,8 @@ actor SpotifyService {
     private var tokenExpiration: Date?
     private let session = URLSession.shared
     private let decoder = JSONDecoder()
+
+    private static let itunesFallbackConcurrency = 5
 
     // MARK: - Authentication (Client Credentials)
 
@@ -28,20 +33,17 @@ actor SpotifyService {
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = "grant_type=client_credentials".data(using: .utf8)
 
-        print("[Spotify] Auth request to: \(url)")
-        print("[Spotify] Client ID length: \(clientID.count), Secret length: \(clientSecret.count)")
-
         let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
 
-        print("[Spotify] Auth response status: \(httpResponse.statusCode)")
+        logger.info("Auth response status: \(httpResponse.statusCode)")
 
         if httpResponse.statusCode != 200 {
             if let body = String(data: data, encoding: .utf8) {
-                print("[Spotify] Auth error body: \(body)")
+                logger.error("Auth error: \(body)")
             }
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
@@ -49,7 +51,7 @@ actor SpotifyService {
         let tokenResponse = try decoder.decode(SpotifyTokenResponse.self, from: data)
         accessToken = tokenResponse.accessToken
         tokenExpiration = Date().addingTimeInterval(TimeInterval(tokenResponse.expiresIn - 60))
-        print("[Spotify] Auth success, token expires in \(tokenResponse.expiresIn)s")
+        logger.info("Auth success, token expires in \(tokenResponse.expiresIn)s")
     }
 
     private func getValidToken() async throws -> String {
@@ -78,22 +80,20 @@ actor SpotifyService {
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        print("[Spotify] Search request: \(url)")
-
         let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
 
-        print("[Spotify] Search response status: \(httpResponse.statusCode)")
+        logger.info("Search response status: \(httpResponse.statusCode)")
 
         switch httpResponse.statusCode {
         case 200:
             break
         case 400:
             if let body = String(data: data, encoding: .utf8) {
-                print("[Spotify] 400 error body: \(body)")
+                logger.error("400 error: \(body)")
             }
             throw APIError.httpError(statusCode: 400)
         case 401:
@@ -104,7 +104,7 @@ actor SpotifyService {
             throw APIError.rateLimited
         default:
             if let body = String(data: data, encoding: .utf8) {
-                print("[Spotify] Error body: \(body)")
+                logger.error("Search error: \(body)")
             }
             throw APIError.httpError(statusCode: httpResponse.statusCode)
         }
@@ -114,9 +114,15 @@ actor SpotifyService {
 
         let tracksNeedingPreview = tracks.enumerated().filter { $0.element.previewURL == nil }
         if !tracksNeedingPreview.isEmpty {
-            print("[Spotify] \(tracksNeedingPreview.count)/\(tracks.count) tracks missing preview_url, trying iTunes fallback...")
+            logger.info("\(tracksNeedingPreview.count)/\(tracks.count) tracks missing preview_url, trying iTunes fallback...")
             await withTaskGroup(of: (Int, URL?).self) { group in
-                for (index, track) in tracksNeedingPreview {
+                var pendingIndex = 0
+                let maxConcurrent = Self.itunesFallbackConcurrency
+
+                // Seed the first batch
+                let initialCount = min(maxConcurrent, tracksNeedingPreview.count)
+                for i in 0..<initialCount {
+                    let (index, track) = tracksNeedingPreview[i]
                     group.addTask {
                         let url = await ITunesPreviewService.shared.fetchPreviewURL(
                             title: track.name,
@@ -125,7 +131,22 @@ actor SpotifyService {
                         return (index, url)
                     }
                 }
+                pendingIndex = initialCount
+
                 for await (index, previewURL) in group {
+                    // Add the next item as a slot opens up
+                    if pendingIndex < tracksNeedingPreview.count {
+                        let (idx, trk) = tracksNeedingPreview[pendingIndex]
+                        group.addTask {
+                            let url = await ITunesPreviewService.shared.fetchPreviewURL(
+                                title: trk.name,
+                                artist: trk.artistName
+                            )
+                            return (idx, url)
+                        }
+                        pendingIndex += 1
+                    }
+
                     if let previewURL {
                         let old = tracks[index]
                         tracks[index] = SpotifyTrack(
@@ -142,7 +163,7 @@ actor SpotifyService {
                 }
             }
             let resolved = tracks.filter { $0.previewURL != nil }.count
-            print("[Spotify] After iTunes fallback: \(resolved)/\(tracks.count) tracks have previews")
+            logger.info("After iTunes fallback: \(resolved)/\(tracks.count) tracks have previews")
         }
 
         return tracks

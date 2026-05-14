@@ -6,7 +6,6 @@ struct SongRowView: View {
     let albumArtURL: URL?
     let duration: String
     var hasPreview: Bool = true
-    var namespace: Namespace.ID? = nil
     var trackId: String = ""
 
     var body: some View {

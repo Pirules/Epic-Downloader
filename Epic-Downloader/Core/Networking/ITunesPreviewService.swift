@@ -1,4 +1,7 @@
 import Foundation
+import OSLog
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "iTunes")
 
 actor ITunesPreviewService {
     static let shared = ITunesPreviewService()
@@ -39,7 +42,7 @@ actor ITunesPreviewService {
             return URL(string: previewString)
 
         } catch {
-            print("[iTunes] Preview lookup failed: \(error.localizedDescription)")
+            logger.error("Preview lookup failed: \(error.localizedDescription)")
             return nil
         }
     }

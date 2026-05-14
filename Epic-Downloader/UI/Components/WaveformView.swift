@@ -3,10 +3,9 @@ import SwiftUI
 struct WaveformView: View {
     let isPlaying: Bool
     let progress: Double
+    var levels: [Float] = []
     var barCount: Int = 40
     var height: CGFloat = 32
-
-    @State private var animationValues: [CGFloat] = []
 
     var body: some View {
         GeometryReader { geo in
@@ -14,38 +13,27 @@ struct WaveformView: View {
                 ForEach(0..<barCount, id: \.self) { index in
                     let barProgress = Double(index) / Double(barCount)
                     let isPast = barProgress <= progress
+                    let barWidth = max(1, (geo.size.width - CGFloat(barCount - 1) * 2) / CGFloat(barCount))
+                    let barH = barHeight(for: index)
 
                     RoundedRectangle(cornerRadius: 1)
                         .fill(isPast ? Color.theme.accent : Color.theme.secondary.opacity(0.25))
-                        .frame(
-                            width: max(1, (geo.size.width - CGFloat(barCount - 1) * 2) / CGFloat(barCount)),
-                            height: barHeight(for: index)
-                        )
-                        .animation(
-                            isPlaying
-                            ? .easeInOut(duration: Double.random(in: 0.3...0.8))
-                              .repeatForever(autoreverses: true)
-                              .delay(Double(index) * 0.02)
-                            : .easeOut(duration: 0.3),
-                            value: isPlaying
-                        )
+                        .frame(width: barWidth, height: barH)
+                        .animation(.easeOut(duration: 0.08), value: barH)
                 }
             }
             .frame(height: height, alignment: .center)
         }
         .frame(height: height)
-        .onAppear {
-            animationValues = (0..<barCount).map { _ in CGFloat.random(in: 0.3...1.0) }
-        }
     }
 
     private func barHeight(for index: Int) -> CGFloat {
-        if isPlaying {
-            let seed = sin(Double(index) * 0.5) * 0.5 + 0.5
-            return height * CGFloat(seed * 0.7 + 0.3)
-        } else {
-            let seed = sin(Double(index) * 0.3) * 0.3 + 0.4
-            return height * CGFloat(seed)
+        let minH = height * 0.12
+        if isPlaying && !levels.isEmpty {
+            let levelIndex = min(index, levels.count - 1)
+            return max(minH, height * CGFloat(levels[levelIndex]))
         }
+        let seed = sin(Double(index) * 0.3) * 0.3 + 0.4
+        return height * CGFloat(seed)
     }
 }

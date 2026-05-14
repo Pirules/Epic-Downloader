@@ -1,5 +1,8 @@
 import SwiftUI
 import SwiftData
+import OSLog
+
+private let logger = Logger(subsystem: "EpicDownloader", category: "LibraryView")
 
 struct LibraryView: View {
     @Environment(\.modelContext) private var modelContext
@@ -139,24 +142,19 @@ struct LibraryView: View {
     }
 
     private func playTrack(_ track: BackingTrack) {
-        print("[LibraryView] ===== PLAY BUTTON PRESSED =====")
-        print("[LibraryView] Track: \(track.title) by \(track.artistName)")
-        
         let url = viewModel.fileURL(for: track)
-        print("[LibraryView] Attempting to play track at: \(url.path)")
-        print("[LibraryView] File exists: \(FileManager.default.fileExists(atPath: url.path))")
-        
+        logger.info("Playing '\(track.title)' — exists: \(FileManager.default.fileExists(atPath: url.path))")
+
         do {
+            AudioEngine.shared.setSemitoneOffset(track.semitoneOffset)
             try AudioEngine.shared.playFile(at: url)
-            print("[LibraryView] Successfully started playback")
             player.setNowPlaying(
                 title: track.title,
                 artist: track.artistName,
                 albumArtURL: track.albumArtURL
             )
         } catch {
-            print("[LibraryView] Failed to play track: \(error.localizedDescription)")
-            print("[LibraryView] Error details: \(error)")
+            logger.error("Failed to play '\(track.title)': \(error)")
         }
     }
 }
