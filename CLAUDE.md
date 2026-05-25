@@ -6,21 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **iOS App:** Open `Epic-Downloader.xcodeproj` in Xcode. Build and run on a physical iPhone (iOS 17+). The simulator works for UI iteration but audio playback should be validated on device.
 
-**Python Backend:**
+**Python Backend:** see [`RUNNING.md`](RUNNING.md) for the full three-terminal runbook (ngrok + uvicorn with `BASE_URL` + Xcode). Minimum commands:
+
 ```bash
 cd backend
 source .venv/bin/activate
-uvicorn main:app --reload --port 8000
+BASE_URL=https://YOUR-NGROK-URL.ngrok-free.dev uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Test the backend:
-```bash
-curl -X POST http://localhost:8000/extract \
-  -H "Content-Type: application/json" \
-  -d '{"title": "Bohemian Rhapsody", "artist": "Queen"}'
-```
-
-The full backing track pipeline (iOS → backend → Replicate → vocal removal) only works when the backend has a public URL. `localhost` only works for the `/extract` step; Replicate must be able to reach the server over the internet.
+The full backing track pipeline (iOS → backend → Replicate → vocal removal) only works when the backend has a **public URL** — Replicate must be able to reach the audio file over the internet. `BASE_URL` is what gets stamped into the `/extract` response so Replicate can fetch it.
 
 ## Architecture
 

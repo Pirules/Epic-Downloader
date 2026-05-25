@@ -331,7 +331,7 @@ nonisolated enum AppConfig {
         └──────────────────────────────────────────┘
 ```
 
-**Three terminals needed to bring everything up** — see `SESSION_NOTES.md` for the exact commands.
+**Three terminals needed to bring everything up** — see `RUNNING.md` for the step-by-step commands and `SESSION_NOTES.md` for the bring-up history.
 
 The iPhone uses ngrok's HTTPS URL for two reasons:
 1. iOS App Transport Security blocks plain HTTP — HTTPS is free with ngrok
